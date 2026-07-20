@@ -58,8 +58,30 @@ pub fn pivot_root_fs(root_path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+pub fn mount_proc() -> Result<(), std::io::Error> {
+    let proc_mount = mount(
+        Some("proc"),
+        "/proc",
+        Some("proc"),
+        MsFlags::empty(),
+        None::<&str>,
+    );
+
+    match proc_mount {
+        Ok(_) => println!("Proc file system mount successful"),
+        Err(e) => eprintln!(
+            "Warning: Failed to mount proc ({}). Continuing anyway...",
+            e
+        ),
+    }
+
+    Ok(())
+}
+
 //TODO: Optimize this using streaming use read trait
 pub fn get_rootfs(rootfs_url: &str, root_path: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    println!("DEBUG: inside rootfs before get: {}", rootfs_url);
+
     let response = reqwest::blocking::get(rootfs_url)?;
 
     println!("Network response received. Status: {}", response.status());
@@ -68,7 +90,7 @@ pub fn get_rootfs(rootfs_url: &str, root_path: &Path) -> Result<(), Box<dyn std:
     if response.status().is_success() {
         println!("Writing bytes to disk at {:?}", temp_archive);
         std::fs::write(&temp_archive, response.bytes()?)?;
-
+        println!("Successfully written bytes");
         let stored_archive = std::fs::File::open(&temp_archive)?;
 
         let tar = flate2::read::GzDecoder::new(stored_archive);
