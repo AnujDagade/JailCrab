@@ -1,6 +1,6 @@
+mod commands;
 mod isolate;
 mod metadata;
-
 use std::env;
 use std::fs;
 use std::os::unix::process::CommandExt;
@@ -19,24 +19,34 @@ fn main() {
     let data_path = Path::new("/var/lib/jail_crab");
 
     let new_root = data_path.join("roots");
-    isolate::get_rootfs(
-        "https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/x86_64/alpine-minirootfs-3.24.0-x86_64.tar.gz",
-        &new_root,
-    ).expect("Failed to download root fs");
-
-    /*
-     * later this fun is going to get called after creating a container first 22:02
-     *
-     */
-    create_id_map("tmp_name", data_path);
+    let args: Vec<String> = env::args().collect();
+    let command: &String = &args[1];
+    let rootfs_url;
+    let image_name;
+    let image_store_path = data_path.join("images/imagestore.txt");
 
     if !new_root.exists() {
         fs::create_dir_all(&new_root)
             .map_err(|e| format!("Failed to create new roots dir {}", e))
             .unwrap();
     }
+    if let Some(parent) = image_store_path.parent() {
+        fs::create_dir_all(parent);
+    }
 
-    let _args: Vec<String> = env::args().collect();
+    match command.as_str() {
+        "pull" => {
+            rootfs_url = &args[2];
+            image_name = &args[3];
+            commands::pull(image_name, rootfs_url, &image_store_path);
+        }
+        _ => {
+            println!("Hey you are wrong,This is serious be correct next time or ....");
+        }
+    }
+
+    //https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/x86_64/alpine-minirootfs-3.24.0-x86_64.tar.gz
+
     isolate::isolate_root().unwrap();
     isolate::pivot_root_fs(&new_root).unwrap();
     let mut iput = String::new();

@@ -6,8 +6,9 @@ use nix::unistd::{chdir, pivot_root};
 use reqwest;
 use std::env;
 use std::error::Error;
-use std::fs::{self};
-use std::path::Path;
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::path::{Path, PathBuf};
 use tar::Archive;
 
 pub fn isolate_root() -> Result<(), String> {
@@ -79,18 +80,21 @@ pub fn mount_proc() -> Result<(), std::io::Error> {
 }
 
 //TODO: Optimize this using streaming use read trait
-pub fn get_rootfs(rootfs_url: &str, root_path: &Path) -> Result<(), Box<dyn std::error::Error>> {
-    println!("DEBUG: inside rootfs before get: {}", rootfs_url);
-
+pub fn get_rootfs(
+    rootfs_url: &str,
+    root_path: &Path,
+    image_name: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
     let response = reqwest::blocking::get(rootfs_url)?;
 
     println!("Network response received. Status: {}", response.status());
-    let temp_archive = root_path.join("root_fs.tar.gz");
+    let temp_archive = root_path.join(image_name.to_owned() + ".tar.gz");
 
     if response.status().is_success() {
         println!("Writing bytes to disk at {:?}", temp_archive);
         std::fs::write(&temp_archive, response.bytes()?)?;
         println!("Successfully written bytes");
+        /*
         let stored_archive = std::fs::File::open(&temp_archive)?;
 
         let tar = flate2::read::GzDecoder::new(stored_archive);
@@ -98,9 +102,41 @@ pub fn get_rootfs(rootfs_url: &str, root_path: &Path) -> Result<(), Box<dyn std:
         archive.unpack(root_path)?;
 
         std::fs::remove_file(&temp_archive)?;
+        */
     } else {
         return Err(format!("Server rejected the request: {}", response.status()).into());
     }
+
+    Ok(())
+}
+pub fn save_image_metadata(
+    image_name: &str,
+    image_url: &str,
+    filename: &PathBuf,
+) -> std::io::Result<()> {
+    let mut file = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(filename)?;
+
+    match std::fs::read_to_string(filename) {
+        Ok(content) => {
+            let content_array = content.split("\n");
+            for content_line in content_array {
+                for stored_image in content_line.split(",") {
+                    if image_name == stored_image {
+                        println!("Image with image_name: {} already exists", image_name);
+                        return Ok(());
+                    }
+                }
+            }
+        }
+        Err(e) => {
+            println!("Failed to read data from image store: {}", e);
+        }
+    }
+
+    writeln!(file, "{},{}", image_name, image_url);
 
     Ok(())
 }
