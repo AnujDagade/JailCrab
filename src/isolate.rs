@@ -4,11 +4,11 @@ use flate2::read::GzDecoder;
 use nix::mount::{MntFlags, MsFlags, mount, umount2};
 use nix::unistd::{chdir, pivot_root};
 use reqwest;
-use std::env;
 use std::error::Error;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::{env, print};
 use tar::Archive;
 
 pub fn isolate_root() -> Result<(), String> {
@@ -60,20 +60,22 @@ pub fn pivot_root_fs(root_path: &Path) -> Result<(), String> {
 }
 
 pub fn mount_proc() -> Result<(), std::io::Error> {
-    let proc_mount = mount(
-        Some("proc"),
-        "/proc",
-        Some("proc"),
-        MsFlags::empty(),
-        None::<&str>,
-    );
-
-    match proc_mount {
-        Ok(_) => println!("Proc file system mount successful"),
-        Err(e) => eprintln!(
-            "Warning: Failed to mount proc ({}). Continuing anyway...",
-            e
-        ),
+    let proc = Path::new("/proc");
+    if (proc.is_dir()) {
+        let proc_mount = mount(
+            Some("proc"),
+            "/proc",
+            Some("proc"),
+            MsFlags::empty(),
+            None::<&str>,
+        );
+        match proc_mount {
+            Ok(_) => println!("Proc file system mount successful"),
+            Err(e) => eprintln!(
+                "Warning: Failed to mount proc ({}). Continuing anyway...",
+                e
+            ),
+        }
     }
 
     Ok(())
@@ -86,7 +88,7 @@ pub fn get_rootfs(
     image_name: &str,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let response = reqwest::blocking::get(rootfs_url)?;
-
+    let container_path = Path::new("/var/lib/jail_crab/roots");
     println!("Network response received. Status: {}", response.status());
     let temp_archive = root_path.join(image_name.to_owned() + ".tar.gz");
 
@@ -94,15 +96,18 @@ pub fn get_rootfs(
         println!("Writing bytes to disk at {:?}", temp_archive);
         std::fs::write(&temp_archive, response.bytes()?)?;
         println!("Successfully written bytes");
-        /*
+
         let stored_archive = std::fs::File::open(&temp_archive)?;
 
         let tar = flate2::read::GzDecoder::new(stored_archive);
         let mut archive = tar::Archive::new(tar);
-        archive.unpack(root_path)?;
+        print!(
+            "Real container path{:?}",
+            container_path.join(image_name.to_owned())
+        );
+        archive.unpack(container_path.join(image_name.to_owned()))?;
 
         std::fs::remove_file(&temp_archive)?;
-        */
     } else {
         return Err(format!("Server rejected the request: {}", response.status()).into());
     }
@@ -123,11 +128,12 @@ pub fn save_image_metadata(
         Ok(content) => {
             let content_array = content.split("\n");
             for content_line in content_array {
-                for stored_image in content_line.split(",") {
-                    if image_name == stored_image {
-                        println!("Image with image_name: {} already exists", image_name);
-                        return Ok(());
-                    }
+                let content_line_vec: Vec<&str> = content_line.split(",").collect();
+                let stored_image = content_line_vec[0];
+
+                if image_name == stored_image {
+                    println!("Image with image_name: {} already exists", image_name);
+                    return Ok(());
                 }
             }
         }
@@ -136,7 +142,7 @@ pub fn save_image_metadata(
         }
     }
 
-    writeln!(file, "{},{}", image_name, image_url);
+    writeln!(file, "{},{}", image_name, filename.display());
 
     Ok(())
 }

@@ -17,3 +17,12 @@ pub fn pull(image_name: &str, image_url: &str, filename: &PathBuf) -> bool {
     }
     return true;
 }
+
+pub fn run(image_name: &str, container_name: &str, filename: &PathBuf) {
+    if let Some(parent) = filename.parent() {
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open("containers.txt");
+    }
+}
