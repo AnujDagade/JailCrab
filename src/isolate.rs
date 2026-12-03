@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 use std::{env, print};
 use tar::Archive;
 
+use crate::global_configs;
+
 pub fn isolate_root() -> Result<(), String> {
     let flags = CloneFlags::CLONE_NEWNS | CloneFlags::CLONE_NEWPID | CloneFlags::CLONE_NEWUTS;
 
@@ -61,7 +63,7 @@ pub fn pivot_root_fs(root_path: &Path) -> Result<(), String> {
 
 pub fn mount_proc() -> Result<(), std::io::Error> {
     let proc = Path::new("/proc");
-    if (proc.is_dir()) {
+    if proc.is_dir() {
         let proc_mount = mount(
             Some("proc"),
             "/proc",
@@ -88,9 +90,11 @@ pub fn get_rootfs(
     image_name: &str,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let response = reqwest::blocking::get(rootfs_url)?;
-    let container_path = Path::new("/var/lib/jail_crab/roots");
+    let container_path = &global_configs::CONFIG_PATHS.new_root_path;
     println!("Network response received. Status: {}", response.status());
-    let temp_archive = root_path.join(image_name.to_owned() + ".tar.gz");
+    let temp_archive = &global_configs::CONFIG_PATHS
+        .images_path
+        .join(image_name.to_owned() + ".tar.gz");
 
     if response.status().is_success() {
         println!("Writing bytes to disk at {:?}", temp_archive);
@@ -107,7 +111,7 @@ pub fn get_rootfs(
         );
         archive.unpack(container_path.join(image_name.to_owned()))?;
 
-        std::fs::remove_file(&temp_archive)?;
+        // std::fs::remove_file(&temp_archive)?;
     } else {
         return Err(format!("Server rejected the request: {}", response.status()).into());
     }

@@ -1,4 +1,5 @@
 mod commands;
+mod global_configs;
 mod isolate;
 mod metadata;
 use std::env;
@@ -18,34 +19,32 @@ fn main() {
      * figure out how to use single path with join
      * the hell with borrow checker
      */
-    let data_path = Path::new("/var/lib/jail_crab");
 
-    let new_root = data_path.join("roots");
     let args: Vec<String> = env::args().collect();
     let command: &String = &args[1];
     let rootfs_url;
     let image_name;
-    let image_store_path = data_path.join("images/imagestore.txt");
 
-    if !new_root.exists() {
-        fs::create_dir_all(&new_root)
+    if !global_configs::CONFIG_PATHS.new_root_path.exists() {
+        fs::create_dir_all(&global_configs::CONFIG_PATHS.new_root_path)
             .map_err(|e| format!("Failed to create new roots dir {}", e))
             .unwrap();
     }
-    if let Some(parent) = image_store_path.parent() {
-        fs::create_dir_all(parent);
+
+    if !global_configs::CONFIG_PATHS.images_path.is_dir() {
+        fs::create_dir_all(&global_configs::CONFIG_PATHS.images_path);
     }
 
     match command.as_str() {
         "pull" => {
             rootfs_url = &args[2];
             image_name = &args[3];
-            commands::pull(image_name, rootfs_url, &image_store_path);
+            commands::pull(image_name, rootfs_url);
         }
         "run" => {
             image_name = &args[2];
             isolate::isolate_root().unwrap();
-            let new_root_path = &new_root.join(image_name);
+            let new_root_path = &global_configs::CONFIG_PATHS.new_root_path.join(image_name);
 
             print!("new root path: {}", new_root_path.to_str().unwrap());
 
